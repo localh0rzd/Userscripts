@@ -3,7 +3,7 @@
 // @namespace    http://tampermonkey.net/
 // @updateURL    https://github.com/localh0rzd/Userscripts/raw/master/bybit.user.js
 // @downloadURL  https://github.com/localh0rzd/Userscripts/raw/master/bybit.user.js
-// @version      2.29
+// @version      2.30
 // @author       You
 // @match        https://www.bybit.com/*/p2p*
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=bybit.com
@@ -186,7 +186,7 @@
     // List items may carry a currency or a note: "10000р, 15000р", "1413 (СБП), 3087 (СБП)".
     const SUM_ITEM = String.raw`\d(?:[\d\s.,]*\d)?(?:\s?(?:к|k|тыс\S*)|т(?![а-яёa-z]|[\s.-]*банк))?`; // "55т" = 55 000 (not "5000 т-банк")
     // Items with a "к"/currency suffix may be separated by a plain space: "35к 45к", "10000₽ 15000₽".
-    const SUM_SEP = String.raw`(?:\s*(?:р\.?|руб\S*|₽|rub)?\s*(?:\([^)\d]{0,15}\))?\s*(?:,|\/|;|или|и)\s*|(?:(?<=\d\s?(?:к|k|тыс\S*|т))|\s*(?:р\.?|руб\S*|₽|rub))\s+(?=\d))`;
+    const SUM_SEP = String.raw`(?:\s*(?:р\.?|руб\S*|₽|rub)?\s*(?:\([^)\d]{0,15}\))?\s*(?:(?:,|\/|;|или|и)\s*)+|(?:(?<=\d\s?(?:к|k|тыс\S*|т))|\s*(?:р\.?|руб\S*|₽|rub))\s+(?=\d))`;  // separators may repeat: "2500/ / 2700"
     const SUM_TRIGGER = new RegExp(String.raw`(заход[^\s\d]*|строго|сумм[аыуеой][^\s\d]*|приму|только\s+на|(?<![а-яёa-z])на(?=\s*\d[\d\s.,]*\s*(?:₽|руб|р(?![а-яёa-z])|rub)))([^\d+]{0,45}?)(${SUM_ITEM}(?:${SUM_SEP}${SUM_ITEM})*)`, 'gi');
     const NUM = /(\d{1,3}(?:[\s.,]\d{3})+|\d+)(?:[.,]\d{1,2}(?!\d))?((?:\s?(?:к|k|тыс)|т(?![\s.-]*банк))(?![а-яёa-z]))?/gi;
     function demandedSums(text) {
