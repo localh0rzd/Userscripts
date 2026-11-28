@@ -3,7 +3,7 @@
 // @namespace    http://tampermonkey.net/
 // @updateURL    https://github.com/localh0rzd/Userscripts/raw/master/bybit.user.js
 // @downloadURL  https://github.com/localh0rzd/Userscripts/raw/master/bybit.user.js
-// @version      2.27
+// @version      2.29
 // @author       You
 // @match        https://www.bybit.com/*/p2p*
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=bybit.com
@@ -97,10 +97,10 @@
         // "с Т по СБП", "только через Т 🟡", "с 🟡Т !!!" (emoji allowed in between)
         /(^|[^а-яёa-z])(с|из|только|строго|через)[^а-яёa-z0-9]{1,6}[tт](?![а-яёa-z0-9.])/i,
         /(^|[^а-яёa-z])[tт][\s\-‐‑‒–—]+б(?![а-яёa-z])/i,                    // "Т-Б" abbreviation: "в Т-Б.", "с Т-Б"
-        /(только|строго|исключительно)\s+(с\s+)?🟡/i,                        // "Строго с 🟡В-Банка"
+        /(только|строго|исключительно)\s+(с\s+)?(🟡|💛)/iu,                  // "Строго с 🟡В-Банка", "ТОЛЬКО с 💛💛💛"
         /т[иiі][нnп]ь?к[оo0]|tinkoff/i,                                    // Тинькофф, Тiпк0ff
         /ж[её]лт/i,                                                        // "yellow"
-        /🟡\s*банк|только\s*🟡/i,
+        /(🟡|💛)\s*банк|только\s*(🟡|💛)/iu,
     ];
     const sberMention = [
         /сбер|sber|зел[её]н|(^|[^а-яё])сбе?([^а-яёп]|$)/i,                 // also "Сб"/"Сбе" in "(Т, Ал, Вт, Сб)", "Сбе втб"
@@ -170,8 +170,9 @@
     // Sellers mix Latin look-alikes into Cyrillic words ("Т-БAНКА" with a Latin A) to dodge filters.
     // Test each regex against both the raw and the Cyrillic-normalized remark.
     const LOOKALIKES = { A:'А', B:'В', C:'С', E:'Е', H:'Н', K:'К', M:'М', O:'О', P:'Р', T:'Т', X:'Х', Y:'У',
-                         a:'а', c:'с', e:'е', o:'о', p:'р', x:'х', y:'у', k:'к', m:'м', u:'и', n:'п' };
-    const toCyrillic = s => s.replace(/[ABCEHKMOPTXYacepoxykmun]/g, ch => LOOKALIKES[ch]);
+                         a:'а', c:'с', e:'е', o:'о', p:'р', x:'х', y:'у', k:'к', m:'м', u:'и', n:'п',
+                         'Ë':'Ё', 'ë':'ё' }; // Latin Ë: "ЖËЛТОГО"
+    const toCyrillic = s => s.replace(/[ABCEHKMOPTXYacepoxykmunËë]/g, ch => LOOKALIKES[ch]);
     // Digits used as letters inside words: "С6ер6анк" → "Сбербанк", "т0лько" → "только". Prices are untouched.
     // "@" between letters is an "а": "Тб@нк" → "Тбанк" (a "@username" isn't preceded by a letter).
     const deDigit = s => s
