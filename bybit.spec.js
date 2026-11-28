@@ -190,3 +190,12 @@ for (const [remark, limits, want] of wholeCases) {
         assert.equal(v.outOfRange, false);
     });
 }
+
+test('max sum: bad only when every detected sum is above it', () => {
+    const remark = 'ЗАХОДИТЬ СТРОГО на 65к';
+    assert.equal(classify(remark, [1000, 100000]).bad, false);          // no max = no filter
+    assert.equal(classify(remark, [1000, 100000], 50000).bad, true);
+    assert.equal(classify(remark, [1000, 100000], 65000).bad, false);   // equal is fine
+    assert.equal(classify('Заходить 20000 / 70000', [1000, 100000], 50000).bad, false); // one sum fits
+    assert.equal(classify('Без лишних слов', [1000, 100000], 500).bad, false); // no sums detected
+});

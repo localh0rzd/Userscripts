@@ -3,7 +3,7 @@
 // @namespace    http://tampermonkey.net/
 // @updateURL    https://github.com/localh0rzd/Userscripts/raw/master/bybit.user.js
 // @downloadURL  https://github.com/localh0rzd/Userscripts/raw/master/bybit.user.js
-// @version      2.31
+// @version      2.32
 // @author       You
 // @match        https://www.bybit.com/*/p2p*
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=bybit.com
@@ -218,7 +218,8 @@
 
     // ---------- verdict for one ad (pure: bybit.spec.js tests this) ----------
     // limits: [min, max] in RUB as shown in the row, or null if unknown.
-    function classify(remark, limits) {
+    // maxSum: the user's max sum in RUB (badge input), or null for no limit.
+    function classify(remark, limits, maxSum = null) {
         const norm = deDigit(toCyrillic(remark));
         const packed = compact(remark);
         const sums = demandedSums(remark);
@@ -232,12 +233,14 @@
             if ((whole || narrow) && !sums.includes(ceil)) sums.push(ceil);
         }
         const tooSmall = !!limits && limits[1] < MIN_CEILING;
-        const bad = outOfRange || tooSmall
+        // every sum the ad would accept is above what the user wants to pay
+        const overMax = maxSum != null && sums.length > 0 && sums.every(v => v > maxSum);
+        const bad = outOfRange || tooSmall || overMax
             || matches(badFlag, remark, norm)
             || badCompact.some(r => r.test(packed))
             || tBankWithoutSber(remark, norm, packed);
         const good = !bad && matches(goodFlag, remark, norm);
-        return { bad, good, sums, outOfRange };
+        return { bad, good, sums, outOfRange, overMax };
     }
 
     // ---------- rendering ----------
@@ -252,7 +255,10 @@
         .uf-sum.uf-out { color:#f6465d; }
         #uf-badge  { position:fixed; right:12px; bottom:12px; z-index:99999; padding:6px 10px;
                      border-radius:6px; background:#222; color:#fff; font:12px sans-serif;
-                     cursor:pointer; opacity:.85; }
+                     opacity:.85; display:flex; align-items:center; gap:8px; }
+        #uf-badge .uf-count { cursor:pointer; }
+        #uf-badge input { width:80px; padding:2px 4px; border:1px solid #555; border-radius:4px;
+                          background:#111; color:#fff; font:12px sans-serif; }
     `;
     function ensureStyle() {
         // Re-added if the page's hydration throws it away.
@@ -264,6 +270,16 @@
     }
 
     let showHidden = false;
+
+    // Max sum (RUB) the user is willing to pay, from the badge input; null = no limit. Persisted per browser.
+    const MAX_SUM_KEY = 'uf-max-sum';
+    const parseMaxSum = str => {
+        const m = String(str || '').replace(/[\s.,]/g, '').match(/^(\d+)(к|k)?$/i);
+        return m ? parseInt(m[1], 10) * (m[2] ? 1000 : 1) : null; // "50000", "50 000", "50к"
+    };
+    let maxSumText = '';
+    try { maxSumText = root.localStorage.getItem(MAX_SUM_KEY) || ''; } catch (_) {}
+    let maxSum = parseMaxSum(maxSumText);
     let pending = false;
     function scheduleRender() {
         if (pending) return;
@@ -305,7 +321,7 @@
     }
 
     // Shows the demanded sum(s) under the price, red when none of them fits the ad's limits.
-    function showSums(tr, sums, out, lim) {
+    function showSums(tr, sums, out, over, lim) {
         const priceTd = tr.children[1];
         let el = priceTd.querySelector('.uf-sum');
         if (!sums.length) { el?.remove(); return; }
@@ -314,10 +330,12 @@
             priceTd.appendChild(el);
         }
         const text = '= ' + sums.map(v => v.toLocaleString('ru-RU')).join(' / ') + ' ₽';
-        const cls = 'uf-sum' + (out ? ' uf-out' : '');
+        const cls = 'uf-sum' + (out || over ? ' uf-out' : '');
         if (el.textContent !== text) el.textContent = text;
         if (el.className !== cls) el.className = cls;
-        el.title = out ? `Outside the ad's limits ${lim[0]} ~ ${lim[1]}` : "Exact sum to pay (from the remark or the ad's limits)";
+        el.title = out ? `Outside the ad's limits ${lim[0]} ~ ${lim[1]}`
+            : over ? `Above your max sum ${maxSum.toLocaleString('ru-RU')} ₽`
+            : "Exact sum to pay (from the remark or the ad's limits)";
     }
 
     function render() {
@@ -338,8 +356,8 @@
             if (el.textContent !== remark) el.textContent = remark; // textContent: never inject seller HTML
 
             const lim = rowLimits(tr);
-            const { bad, good, sums, outOfRange } = classify(remark, lim);
-            showSums(tr, sums, outOfRange, lim);
+            const { bad, good, sums, outOfRange, overMax } = classify(remark, lim, maxSum);
+            showSums(tr, sums, outOfRange, overMax, lim);
             paint(tr, bad, good);
             if (bad && HIDE_BAD) hidden++;
         }
@@ -352,12 +370,32 @@
             if (!document.body) return;
             b = document.createElement('div');
             b.id = 'uf-badge';
-            b.title = 'Click to show/hide filtered ads';
-            b.onclick = () => { showHidden = !showHidden; render(); };
+            const input = document.createElement('input');
+            input.type = 'text';
+            input.inputMode = 'numeric';
+            input.placeholder = 'max ₽';
+            input.title = 'Max sum you want to pay (e.g. 50000 or 50к). Ads whose detected sums are all above it are filtered. Empty = no limit.';
+            input.value = maxSumText;
+            input.oninput = () => {
+                maxSumText = input.value.trim();
+                maxSum = parseMaxSum(maxSumText);
+                input.style.borderColor = maxSumText && maxSum == null ? '#f6465d' : '';
+                try {
+                    if (maxSumText) root.localStorage.setItem(MAX_SUM_KEY, maxSumText);
+                    else root.localStorage.removeItem(MAX_SUM_KEY);
+                } catch (_) {}
+                render(); // synchronously, on every keystroke: rAF can be throttled or paused
+            };
+            const count = document.createElement('span');
+            count.className = 'uf-count';
+            count.title = 'Click to show/hide filtered ads';
+            count.onclick = () => { showHidden = !showHidden; render(); };
+            b.append(input, count);
             document.body.appendChild(b);
         }
+        const count = b.querySelector('.uf-count');
         const text = `${n} filtered${showHidden ? ' (shown)' : ''}`;
-        if (b.textContent !== text) b.textContent = text; // avoid re-triggering the observer
+        if (count.textContent !== text) count.textContent = text; // avoid re-triggering the observer
     }
 
     // ---------- default payment methods: click through the page's own filter UI ----------
