@@ -3,7 +3,7 @@
 // @namespace    http://tampermonkey.net/
 // @updateURL    https://github.com/localh0rzd/Userscripts/raw/master/bybit.user.js
 // @downloadURL  https://github.com/localh0rzd/Userscripts/raw/master/bybit.user.js
-// @version      2.26
+// @version      2.27
 // @author       You
 // @match        https://www.bybit.com/*/p2p*
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=bybit.com
@@ -241,9 +241,13 @@
 
     // ---------- rendering ----------
     const CSS = `
-        .uf-remark { display:block; margin-top:6px; max-width:420px; white-space:pre-wrap;
+        /* overflow-wrap:anywhere breaks long unspaced runs ("карты:21.000/25.000/…/49.000₽")
+           that would otherwise spill out of the cell and run under the sums in the next column */
+        .uf-remark { display:block; margin-top:6px; max-width:min(420px, 100%); white-space:pre-wrap;
+                     overflow-wrap:anywhere; word-break:break-word;
                      font-size:12px; line-height:1.35; opacity:.85; }
-        .uf-sum    { display:block; margin-top:2px; font-size:22px; line-height:28px; font-weight:600; color:#20b26c; } /* same size as the rate (.price-amount) */
+        .uf-sum    { display:block; margin-top:2px; max-width:100%; overflow-wrap:anywhere;
+                     font-size:22px; line-height:28px; font-weight:600; color:#20b26c; } /* same size as the rate (.price-amount) */
         .uf-sum.uf-out { color:#f6465d; }
         #uf-badge  { position:fixed; right:12px; bottom:12px; z-index:99999; padding:6px 10px;
                      border-radius:6px; background:#222; color:#fff; font:12px sans-serif;
