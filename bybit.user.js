@@ -3,7 +3,7 @@
 // @namespace    http://tampermonkey.net/
 // @updateURL    https://github.com/localh0rzd/Userscripts/raw/master/bybit.user.js
 // @downloadURL  https://github.com/localh0rzd/Userscripts/raw/master/bybit.user.js
-// @version      2.30
+// @version      2.31
 // @author       You
 // @match        https://www.bybit.com/*/p2p*
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=bybit.com
@@ -62,8 +62,8 @@
         /(заработ|доход|профит)\S*[^.\n]{0,30}(\+?\d+\s?%|в\s+день)/i,
         // percentage bonus bait: "+2% ДОПЛАТА", "Доплачу 2% сверху", "бонус +1.5%", "кешбэк 2%"
         /\+\s?\d+([.,]\d+)?\s?%\s*(к\s+)?(доплат|бонус|кэшб[еэ]к|кешб[еэ]к|сверху|к\s+курсу|компенсац)|(доплат\S*|доплачу|бонус|кэшб[еэ]к|кешб[еэ]к)\s*\+?\s?\d+([.,]\d+)?\s?%/i,
-        // Cash / Pyypl
-        /за наличные|наличный обмен|Pyypl/i,
+        // Cash / Pyypl / "снятие наличных через банкомат"
+        /за наличные|наличный обмен|снят\S*\s+наличн|Pyypl/i,
         // Scheme / "partner" recruiting spam (some written with Latin, Greek or small-caps look-alikes)
         /Cпред до 7.2 пpoцeнтов|пaссuвнo|Веду до результата|Даю рабочую cвязky|Выкуплю Ваши USDT|Свяzkи на ByB|Сοбираю  партнёрοв|пᴀᴘᴛʜᴇ̈ᴘᴏʙ|Ищу партнеров|набираю команду|Актуал тематика/i,
     ];
