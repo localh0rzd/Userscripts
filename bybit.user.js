@@ -3,7 +3,7 @@
 // @namespace    http://tampermonkey.net/
 // @updateURL    https://github.com/localh0rzd/Userscripts/raw/master/bybit.user.js
 // @downloadURL  https://github.com/localh0rzd/Userscripts/raw/master/bybit.user.js
-// @version      2.32
+// @version      2.33
 // @author       You
 // @match        https://www.bybit.com/*/p2p*
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=bybit.com
@@ -233,8 +233,11 @@
             if ((whole || narrow) && !sums.includes(ceil)) sums.push(ceil);
         }
         const tooSmall = !!limits && limits[1] < MIN_CEILING;
-        // every sum the ad would accept is above what the user wants to pay
-        const overMax = maxSum != null && sums.length > 0 && sums.every(v => v > maxSum);
+        // every sum the ad would accept is above what the user wants to pay;
+        // with no sum in the remark, the ad's own range decides: even its lower limit is above the max
+        const overMax = maxSum != null && (sums.length > 0
+            ? sums.every(v => v > maxSum)
+            : !!limits && limits[0] > maxSum);
         const bad = outOfRange || tooSmall || overMax
             || matches(badFlag, remark, norm)
             || badCompact.some(r => r.test(packed))
@@ -374,7 +377,7 @@
             input.type = 'text';
             input.inputMode = 'numeric';
             input.placeholder = 'max ₽';
-            input.title = 'Max sum you want to pay (e.g. 50000 or 50к). Ads whose detected sums are all above it are filtered. Empty = no limit.';
+            input.title = 'Max sum you want to pay (e.g. 50000 or 50к). Ads whose detected sums are all above it (or, without a sum, whose lower limit is above it) are filtered. Empty = no limit.';
             input.value = maxSumText;
             input.oninput = () => {
                 maxSumText = input.value.trim();

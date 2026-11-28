@@ -197,5 +197,10 @@ test('max sum: bad only when every detected sum is above it', () => {
     assert.equal(classify(remark, [1000, 100000], 50000).bad, true);
     assert.equal(classify(remark, [1000, 100000], 65000).bad, false);   // equal is fine
     assert.equal(classify('Заходить 20000 / 70000', [1000, 100000], 50000).bad, false); // one sum fits
-    assert.equal(classify('Без лишних слов', [1000, 100000], 500).bad, false); // no sums detected
+    // no sum detected: the ad's range decides
+    assert.equal(classify('Без лишних слов', [1000, 100000], 500).bad, true);   // min above max
+    assert.equal(classify('Без лишних слов', [1000, 100000], 1000).bad, false); // min = max
+    assert.equal(classify('Без лишних слов', [30000, 100000], 50000).bad, false);
+    assert.equal(classify('Без лишних слов', [60000, 100000], 50000).bad, true);
+    assert.equal(classify('Без лишних слов', null, 500).bad, false);            // limits unknown
 });
