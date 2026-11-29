@@ -3,7 +3,7 @@
 // @namespace    http://tampermonkey.net/
 // @updateURL    https://github.com/localh0rzd/Userscripts/raw/master/bybit.user.js
 // @downloadURL  https://github.com/localh0rzd/Userscripts/raw/master/bybit.user.js
-// @version      2.36
+// @version      2.38
 // @author       You
 // @match        https://www.bybit.com/*/p2p*
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=bybit.com
@@ -145,11 +145,52 @@
     let listLoads = 0; // number of ad-list responses seen; tells us when the page is interactive
     const keyOf = (nick, price) => `${nick.trim()}|${parseFloat(String(price).replace(/,/g, ''))}`;
     const AD_URL = /\/x-api\/fiat\/otc\/item\/(recommend\/)?online(\?|$)/;
+    // Ask for one big page instead of 10 ads per page, so filtering sees (nearly) every ad at once.
+    // The server accepts up to 300.
+    const PAGE_SIZE = '249';
+    function biggerPage(init) {
+        if (typeof init?.body !== 'string') return init;
+        try {
+            const body = JSON.parse(init.body);
+            if (!('size' in body) || body.size === PAGE_SIZE) return init;
+            body.size = PAGE_SIZE;
+            return { ...init, body: JSON.stringify(body) };
+        } catch (_) { return init; }
+    }
+
+    // With 300 ads the page asks for "traded with" info on every advertiser in one request,
+    // which the server rejects above ~30 ids ("Invalid request parameter"). Split it up and merge.
+    const TRADE_WITH_URL = /\/x-api\/fiat\/otc\/user\/trade\/with\/info(\?|$)/;
+    const TRADE_WITH_CHUNK = 20;
+    async function chunkedTradeWith(fetchFn, self, input, init) {
+        const body = JSON.parse(init.body);
+        const ids = body.userMaskIds;
+        const parts = [];
+        for (let i = 0; i < ids.length; i += TRADE_WITH_CHUNK) parts.push(ids.slice(i, i + TRADE_WITH_CHUNK));
+        const results = await Promise.all(parts.map(part =>
+            fetchFn.call(self, input, { ...init, body: JSON.stringify({ ...body, userMaskIds: part }) }).then(r => r.json())));
+        const failed = results.find(r => r.ret_code !== 0);
+        const merged = failed || { ...results[0], result: { ...results[0].result,
+            userTradeWithInfo: results.flatMap(r => r.result?.userTradeWithInfo || []) } };
+        return new root.Response(JSON.stringify(merged), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    const tooManyIds = init => {
+        try { return typeof init?.body === 'string' && JSON.parse(init.body).userMaskIds?.length > TRADE_WITH_CHUNK; }
+        catch (_) { return false; }
+    };
+
+    // ---------- idle when the tab is not focused ----------
+    // The page keeps mutating the DOM (countdowns, auto-refresh); re-scanning hundreds of rows
+    // on every mutation burns CPU in a background tab. While unfocused we skip all rendering
+    // and catch up once on focus.
+    const isActive = () => !document.hidden && document.hasFocus();
 
     const originalFetch = root.fetch;
     root.fetch = function (...args) {
         const input = args[0];
         const url = typeof input === 'string' ? input : input?.url || String(input);
+        if (/\/item\/online(\?|$)/.test(url)) args[1] = biggerPage(args[1]);
+        if (TRADE_WITH_URL.test(url) && tooManyIds(args[1])) return chunkedTradeWith(originalFetch, this, input, args[1]);
         const p = originalFetch.apply(this, args);
         if (AD_URL.test(url)) {
             p.then(r => r.clone().json())
@@ -286,7 +327,7 @@
     let maxSum = parseMaxSum(maxSumText);
     let pending = false;
     function scheduleRender() {
-        if (pending) return;
+        if (pending || !isActive()) return;
         pending = true;
         requestAnimationFrame(() => { pending = false; render(); });
     }
@@ -459,8 +500,15 @@
 
     function start() {
         ensureStyle();
-        new MutationObserver(scheduleRender)
-            .observe(document.body, { childList: true, subtree: true, characterData: true });
+        const observer = new MutationObserver(scheduleRender);
+        const observe = () => observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+        const onActivity = () => {
+            if (isActive()) { observe(); render(); } // observe() on an observed node just replaces the options
+            else observer.disconnect();
+        };
+        for (const ev of ['focus', 'blur']) root.addEventListener(ev, onActivity);
+        document.addEventListener('visibilitychange', onActivity);
+        if (isActive()) observe();
         scheduleRender();
         preselectPayments(1);
 
@@ -468,7 +516,7 @@
         // changes the URL without reloading, so re-apply the defaults whenever the path changes.
         let lastPath = location.pathname;
         setInterval(() => {
-            if (location.pathname === lastPath) return;
+            if (!isActive() || location.pathname === lastPath) return;
             lastPath = location.pathname;
             log('route changed to', lastPath);
             preselectPayments(listLoads + 1);
