@@ -3,7 +3,7 @@
 // @namespace    http://tampermonkey.net/
 // @updateURL    https://github.com/localh0rzd/Userscripts/raw/master/bybit.user.js
 // @downloadURL  https://github.com/localh0rzd/Userscripts/raw/master/bybit.user.js
-// @version      2.38
+// @version      2.39
 // @author       You
 // @match        https://www.bybit.com/*/p2p*
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=bybit.com
@@ -185,8 +185,41 @@
     // and catch up once on focus.
     const isActive = () => !document.hidden && document.hasFocus();
 
+    // The page's own auto-refresh re-downloads the (now 249-ad) list every few seconds even in a
+    // background tab. While unfocused, ad-list requests are held back; on focus, each distinct
+    // request goes out once and every caller that asked for it gets a copy of the answer.
+    const held = new Map(); // url + body -> { self, args, waiters: [{ resolve, reject }] }
+    function holdUntilActive(self, args, url) {
+        const key = url + '\n' + (typeof args[1]?.body === 'string' ? args[1].body : '');
+        return new Promise((resolve, reject) => {
+            const entry = held.get(key) || { self, args, waiters: [] };
+            entry.args = args; // keep the newest request
+            entry.waiters.push({ resolve, reject });
+            held.set(key, entry);
+        });
+    }
+    function releaseHeld() {
+        if (!isActive() || !held.size) return;
+        const entries = [...held.values()];
+        held.clear();
+        log(`tab active, sending ${entries.length} held ad request(s)`);
+        for (const { self, args, waiters } of entries) {
+            hookedFetch.apply(self, args).then(
+                r => waiters.forEach(w => w.resolve(r.clone())),
+                e => waiters.forEach(w => w.reject(e)));
+        }
+    }
+    for (const ev of ['focus', 'blur']) root.addEventListener(ev, releaseHeld);
+    document.addEventListener('visibilitychange', releaseHeld);
+
     const originalFetch = root.fetch;
     root.fetch = function (...args) {
+        const input = args[0];
+        const url = typeof input === 'string' ? input : input?.url || String(input);
+        if (AD_URL.test(url) && !isActive()) return holdUntilActive(this, args, url);
+        return hookedFetch.apply(this, args);
+    };
+    function hookedFetch(...args) {
         const input = args[0];
         const url = typeof input === 'string' ? input : input?.url || String(input);
         if (/\/item\/online(\?|$)/.test(url)) args[1] = biggerPage(args[1]);
@@ -204,7 +237,7 @@
                 .catch(e => log('could not read ads response', e));
         }
         return p;
-    };
+    }
     root.__unfuckBybit = { remarks, loaded: new Date().toISOString() };
     log('loaded, fetch hooked');
 
