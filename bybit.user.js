@@ -3,7 +3,7 @@
 // @namespace    http://tampermonkey.net/
 // @updateURL    https://github.com/localh0rzd/Userscripts/raw/master/bybit.user.js
 // @downloadURL  https://github.com/localh0rzd/Userscripts/raw/master/bybit.user.js
-// @version      2.39
+// @version      2.40
 // @author       You
 // @match        https://www.bybit.com/*/p2p*
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=bybit.com
@@ -200,8 +200,30 @@
             held.set(key, entry);
         });
     }
+    // If nothing was held (the page's 1s countdown is throttled in a hidden tab and may not have
+    // reached 0 yet), ask the page to reload its list right away instead of waiting out the countdown.
+    // fetchOtcList is the page's own loader, a prop of the auto-refresh dropdown's component.
+    let lastAdRequestAt = 0;
+    function refreshNow() {
+        try {
+            if (root.localStorage.getItem('p2p_auto_refresh_interval') === '0') return; // auto-refresh off
+        } catch (_) {}
+        if (Date.now() - lastAdRequestAt < 2000) return; // just refreshed anyway
+        const el = document.querySelector('.fiat-p2p__auto-refresh-select');
+        const key = el && Object.keys(el).find(k => k.startsWith('__reactFiber$'));
+        let fiber = key && el[key];
+        while (fiber && typeof fiber.memoizedProps?.fetchOtcList !== 'function') fiber = fiber.return;
+        if (!fiber) return log('tab active, but no fetchOtcList found to refresh with');
+        log('tab active, refreshing ads');
+        fiber.memoizedProps.fetchOtcList();
+    }
+    let wasActive = isActive();
     function releaseHeld() {
-        if (!isActive() || !held.size) return;
+        const active = isActive();
+        const becameActive = active && !wasActive;
+        wasActive = active;
+        if (!active) return;
+        if (!held.size) { if (becameActive) refreshNow(); return; }
         const entries = [...held.values()];
         held.clear();
         log(`tab active, sending ${entries.length} held ad request(s)`);
@@ -228,6 +250,7 @@
         if (TRADE_WITH_URL.test(url) && tooManyIds(args[1])) return chunkedTradeWith(originalFetch, this, input, args[1]);
         const p = originalFetch.apply(this, args);
         if (AD_URL.test(url)) {
+            lastAdRequestAt = Date.now();
             p.then(r => r.clone().json())
                 .then(json => {
                     const items = json?.result?.items || [];
