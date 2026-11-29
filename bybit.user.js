@@ -3,7 +3,7 @@
 // @namespace    http://tampermonkey.net/
 // @updateURL    https://github.com/localh0rzd/Userscripts/raw/master/bybit.user.js
 // @downloadURL  https://github.com/localh0rzd/Userscripts/raw/master/bybit.user.js
-// @version      2.35
+// @version      2.36
 // @author       You
 // @match        https://www.bybit.com/*/p2p*
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=bybit.com
@@ -92,8 +92,8 @@
     // "Т в а н к, СОВКА, УРАЛ", "С Т или СОВКОМА", "Тбанк, СоВКОМ, УРАЛСИБ, ПСБ", "только 🟡 Банк".
     const SEP = '[\\s.\\-‐‑‒–—]*';
     const tMention = [
-        // Т-банк, Т в а н к, Т.ВА.NК, Тбанк, Т-Б А Н К. Not "на Тбанк (моя карта)": that's the seller's card.
-        new RegExp(`(^|[^а-яёa-z])(?<!(^|[^а-яё])на\\s{1,3})[tт]${SEP}[бвb]${SEP}[аa]${SEP}[нnhп]${SEP}[кk]`, 'i'),
+        // Т-банк, Т в а н к, Т.ВА.NК, Тбанк, Т-Б А Н К, ТБОНК. Not "на Тбанк (моя карта)": that's the seller's card.
+        new RegExp(`(^|[^а-яёa-z])(?<!(^|[^а-яё])на\\s{1,3})[tт]${SEP}[бвb]${SEP}[аaоo]${SEP}[нnhп]${SEP}[кk]`, 'i'),
         /(^|[^а-яёa-z0-9])[tт](?![а-яёa-z0-9])\s*(,|\/|или\b|и\s)/i,     // lone Т in a list: "Т, СОВКА", "С Т или СОВКОМА"
         // "с Т по СБП", "только через Т 🟡", "с 🟡Т !!!" (emoji allowed in between)
         /(^|[^а-яёa-z])(с|из|только|строго|через)[^а-яёa-z0-9]{1,6}[tт](?![а-яёa-z0-9.])/i,
