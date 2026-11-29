@@ -111,6 +111,8 @@ const verdictCases = [
     // [remark, limits [min, max] or null, expected]
     ['Перевод со СБЕР', null, 'good'],
     ['со СБ-ка не принимаю', null, 'bad'],
+    ['💎 Приму с альфы по СБП', null, 'bad'],
+    ['Приму с альфы и сбера', null, 'neutral'],
     ['ПРИНИМАЮ ТОЛЬКО ТБОНК💛Совок💙Уpalсиб!', null, 'bad'],
     ['Со сбера не принимаю', null, 'bad'],
     ['с СБП не принимаю, только по номеру карты', null, 'neutral'],
