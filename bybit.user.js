@@ -3,7 +3,7 @@
 // @namespace    http://tampermonkey.net/
 // @updateURL    https://github.com/localh0rzd/Userscripts/raw/master/bybit.user.js
 // @downloadURL  https://github.com/localh0rzd/Userscripts/raw/master/bybit.user.js
-// @version      2.40
+// @version      2.41
 // @author       You
 // @match        https://www.bybit.com/*/p2p*
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=bybit.com
@@ -190,18 +190,30 @@
     // The page's own auto-refresh re-downloads the (now 249-ad) list every few seconds even in a
     // background tab. While unfocused, ad-list requests are held back; on focus, each distinct
     // request goes out once and every caller that asked for it gets a copy of the answer.
-    const held = new Map(); // url + body -> { self, args, waiters: [{ resolve, reject }] }
+    // The page's request helper gives every call a timeout that aborts its signal, so after a while
+    // in the background every held request is dead. A held request is dropped (and fails with
+    // AbortError, as a real fetch would) the moment its signal aborts: releasing it later would
+    // only send a request nobody waits for any more, and hide that the page needs a fresh one.
+    const held = new Map(); // url + body -> { self, waiters: [{ args, resolve, reject }] }
     function holdUntilActive(self, args, url) {
         const key = url + '\n' + (typeof args[1]?.body === 'string' ? args[1].body : '');
+        const signal = args[1]?.signal || (args[0] instanceof root.Request ? args[0].signal : null);
         return new Promise((resolve, reject) => {
-            const entry = held.get(key) || { self, args, waiters: [] };
-            entry.args = args; // keep the newest request
-            entry.waiters.push({ resolve, reject });
+            if (signal?.aborted) return reject(signal.reason);
+            const entry = held.get(key) || { self, waiters: [] };
+            const waiter = { args, resolve, reject };
+            entry.waiters.push(waiter);
             held.set(key, entry);
+            signal?.addEventListener('abort', () => {
+                entry.waiters = entry.waiters.filter(w => w !== waiter);
+                if (!entry.waiters.length && held.get(key) === entry) held.delete(key);
+                reject(signal.reason);
+            }, { once: true });
         });
     }
-    // If nothing was held (the page's 1s countdown is throttled in a hidden tab and may not have
-    // reached 0 yet), ask the page to reload its list right away instead of waiting out the countdown.
+    // If nothing live is held (the page's 1s countdown is throttled in a hidden tab and may not have
+    // reached 0 yet, or the held requests timed out), ask the page to reload its list right away
+    // instead of waiting out the countdown.
     // fetchOtcList is the page's own loader, a prop of the auto-refresh dropdown's component.
     let lastAdRequestAt = 0;
     function refreshNow() {
@@ -227,8 +239,8 @@
         const entries = [...held.values()];
         held.clear();
         log(`tab active, sending ${entries.length} held ad request(s)`);
-        for (const { self, args, waiters } of entries) {
-            hookedFetch.apply(self, args).then(
+        for (const { self, waiters } of entries) {
+            hookedFetch.apply(self, waiters[waiters.length - 1].args).then( // the newest request
                 r => waiters.forEach(w => w.resolve(r.clone())),
                 e => waiters.forEach(w => w.reject(e)));
         }
