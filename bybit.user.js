@@ -3,7 +3,7 @@
 // @namespace    http://tampermonkey.net/
 // @updateURL    https://github.com/localh0rzd/Userscripts/raw/master/bybit.user.js
 // @downloadURL  https://github.com/localh0rzd/Userscripts/raw/master/bybit.user.js
-// @version      2.42
+// @version      2.43
 // @author       You
 // @match        https://www.bybit.com/*/p2p*
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=bybit.com
@@ -106,7 +106,8 @@
         /(🟡|💛)\s*банк|только\s*(🟡|💛)/iu,
     ];
     const sberMention = [
-        /сбер|sber|зел[её]н|(^|[^а-яё])сбе?([^а-яёп]|$)/i,                 // also "Сб"/"Сбе" in "(Т, Ал, Вт, Сб)", "Сбе втб"
+        // also "Сб"/"Сбе" in "(Т, Ал, Вт, Сб)", "Сбе втб"; not "п сб" (ПСБ split up: "уралси и п сб")
+        /сбер|sber|зел[её]н|(^|[^а-яё])(?<!(?:^|[^а-яё])п\s)сбе?([^а-яёп]|$)/i,
         /(^|[^а-яё])с[^а-яёa-z0-9]{0,2}🟢/i,                                 // "С🟢 / Т🟡"
         new RegExp(`[sSсС]${SEP}[bBб6В]${SEP}[eEеЕ]${SEP}[rRрР]`),         // Sbеr, SбЕR, СВЕR, SВ.ЕR (case-sensitive: not "сверху")
     ];
