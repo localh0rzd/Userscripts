@@ -3,7 +3,7 @@
 // @namespace    http://tampermonkey.net/
 // @updateURL    https://github.com/localh0rzd/Userscripts/raw/master/bybit.user.js
 // @downloadURL  https://github.com/localh0rzd/Userscripts/raw/master/bybit.user.js
-// @version      2.41
+// @version      2.42
 // @author       You
 // @match        https://www.bybit.com/*/p2p*
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=bybit.com
@@ -29,8 +29,8 @@
         /таджик|узбек|казах|к[ыи]рг[иы]з|туркмен/i,                            // the ex-USSR "-stan" countries
         // Tinkoff / T-Bank mentioned anywhere. Same as your old catch-all
         // (its "только/строго ... с" prefix was fully optional), widened to "тиньк…" and a cut-off "ТИНЬ"
-        // ("чек от официальной почты ТИНЬ").
-        /тиньк|(^|[^а-яё])тинь|тинкофф?|\bt[i1l!|]nk|[tт]-банк|\bt[\s.—–-]*bank/i,
+        // ("чек от официальной почты ТИНЬ"), "ТUНКOFF" (Latin FF), "Т-bank" (Cyrillic Т, Latin bank).
+        /тиньк|(^|[^а-яё])тинь|тинко[фf]|\bt[i1l!|]nk|[tт]-банк|(?<![а-яёa-z])[tт][\s.—–-]*bank/i,
         // "только/строго/исключительно (с) Т банк", "ТБАНК", «Т-Банк», extra spaces
         /(только|исключительно|строго)\s*(с\s*)?["«]?[tт](?:[\s-]*|.)банк/i,
         // "с Т банка", "с Т-Банка", "С ТБАНКа"
@@ -282,9 +282,9 @@
     // Sellers mix Latin look-alikes into Cyrillic words ("Т-БAНКА" with a Latin A) to dodge filters.
     // Test each regex against both the raw and the Cyrillic-normalized remark.
     const LOOKALIKES = { A:'А', B:'В', C:'С', E:'Е', H:'Н', K:'К', M:'М', O:'О', P:'Р', T:'Т', X:'Х', Y:'У',
-                         a:'а', c:'с', e:'е', o:'о', p:'р', x:'х', y:'у', k:'к', m:'м', u:'и', n:'п',
+                         a:'а', c:'с', e:'е', o:'о', p:'р', x:'х', y:'у', k:'к', m:'м', u:'и', n:'п', U:'И',
                          'Ë':'Ё', 'ë':'ё' }; // Latin Ë: "ЖËЛТОГО"
-    const toCyrillic = s => s.replace(/[ABCEHKMOPTXYacepoxykmunËë]/g, ch => LOOKALIKES[ch]);
+    const toCyrillic = s => s.replace(/[ABCEHKMOPTXYUacepoxykmunËë]/g, ch => LOOKALIKES[ch]);
     // Digits used as letters inside words: "С6ер6анк" → "Сбербанк", "т0лько" → "только". Prices are untouched.
     // "@" between letters is an "а": "Тб@нк" → "Тбанк" (a "@username" isn't preceded by a letter).
     const deDigit = s => s
@@ -299,11 +299,20 @@
     const SUM_ITEM = String.raw`\d(?:[\d\s.,]*\d)?(?:\s?(?:к|k|тыс\S*)|т(?![а-яёa-z]|[\s.-]*банк))?`; // "55т" = 55 000 (not "5000 т-банк")
     // Items with a "к"/currency suffix may be separated by a plain space: "35к 45к", "10000₽ 15000₽".
     const SUM_SEP = String.raw`(?:\s*(?:р\.?|руб\S*|₽|rub)?\s*(?:\([^)\d]{0,15}\))?\s*(?:(?:,|\/|;|или|и)\s*)+|(?:(?<=\d\s?(?:к|k|тыс\S*|т))|\s*(?:р\.?|руб\S*|₽|rub))\s+(?=\d))`;  // separators may repeat: "2500/ / 2700"
-    const SUM_TRIGGER = new RegExp(String.raw`(заход[^\s\d]*|строго|сумм[аыуеой][^\s\d]*|приму|только\s+на|(?<![а-яёa-z])только(?=\s*\d[\d\s.,]*\s*(?:₽|руб|р(?![а-яёa-z])|rub|к(?![а-яёa-z])|тыс))|(?<![а-яёa-z])на(?=\s*\d[\d\s.,]*\s*(?:₽|руб|р(?![а-яёa-z])|rub)))([^\d+]{0,45}?)(${SUM_ITEM}(?:${SUM_SEP}${SUM_ITEM})*)`, 'gi');
+    // a number or a "/" list of them: "35000", "30000/12200/101500"
+    const SUM_LIST = String.raw`\s*\d[\d\s.,]*(?:\/\s*\d[\d\s.,]*)*`;
+    const SUM_TRIGGER = new RegExp(String.raw`(заход[^\s\d]*|строго|сумм[аыуеой][^\s\d]*|приму|только\s+на|(?<![а-яёa-z])только(?=${SUM_LIST}\s*(?:₽|руб|р(?![а-яёa-z])|rub|к(?![а-яёa-z])|тыс))|(?<![а-яёa-z])на(?=${SUM_LIST}\s*(?:₽|руб|р(?![а-яёa-z])|rub)))([^\d+]{0,45}?)(${SUM_ITEM}(?:${SUM_SEP}${SUM_ITEM})*)`, 'gi');
     const NUM = /(\d{1,3}(?:[\s.,]\d{3})+|\d+)(?:[.,]\d{1,2}(?!\d))?((?:\s?(?:к|k|тыс)|т(?![\s.-]*банк))(?![а-яёa-z]))?/gi;
     function demandedSums(text) {
         const s = text.replace(/[\u00a0\u202f]/g, ' ');
         const out = [];
+        // a bare sum opening the remark: " 21680 ПРИНИМАЮ С ЛЮБОГО БАНКА", "❗️ 21 680 ₽ ❗️"
+        // (not "1) …", "5000+ сделок", "100%", "24/7", "300 сделок", "1000 USDT")
+        const lead = s.match(/^[^\dа-яёa-z+@]*(\d{1,3}(?:[ .,]\d{3})+|\d{3,7})(?=\s|$)/i);
+        if (lead && !/^\s*(usdt|\$|€|eur|мин|час|%|лиц|сдел|отзыв|ордер|год|[-–—~:\/]|до\s*\d)/i.test(s.slice(lead[0].length))) {
+            const v = parseInt(lead[1].replace(/[\s.,]/g, ''), 10);
+            if (v >= 500 && v <= 10_000_000) out.push(v);
+        }
         for (const m of s.matchAll(SUM_TRIGGER)) {
             const filler = m[2], after = s.slice(m.index + m[0].length);
             // "от 3000", "до 23:00", "не более 50000": a limit or a time, not an exact sum
