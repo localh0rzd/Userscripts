@@ -1,11 +1,12 @@
 // ==UserScript==
 // @name         bahn.de: copy share link
 // @namespace    https://github.com/localh0rzd/Userscripts/
-// @version      0.2
+// @version      0.3
 // @description  Add a small "Link kopieren" button under each connection on bahn.de that copies its share link
 // @author       localh0rzd
 // @updateURL    https://github.com/localh0rzd/Userscripts/raw/master/bahn_copy_share_link.user.js
 // @match        https://www.bahn.de/*
+// @match        https://int.bahn.de/*
 // @run-at       document-idle
 // @grant        none
 // ==/UserScript==
@@ -18,6 +19,11 @@
     const DIALOG_SELECTOR = '.ReiseTeilenModal';
     const BUTTON_ATTR = 'data-copy-share-link';
     const LABEL = 'Link kopieren';
+    // The site's UI text depends on the language (bahn.de: German,
+    // int.bahn.de: English), so each label accepts both.
+    const MENU_BUTTON_RE = /Kontextmenü|Context menu/;
+    const SHARE_ITEM_RE = /Verbindung teilen|Share journey/;
+    const CLOSE_BUTTON_RE = /Dialog schließen|Close dialog/;
 
     let busy = false;
 
@@ -56,10 +62,10 @@
     // Card menus are portaled to <body>, created when opened and removed when
     // closed. Any menu that was not there before our click is this card's.
     const shareMenus = () => [...document.querySelectorAll('[role="menu"]')]
-        .filter(m => /Verbindung teilen/.test(m.textContent));
+        .filter(m => SHARE_ITEM_RE.test(m.textContent));
 
     async function fetchShareLink(card) {
-        const menuButton = byText(card, 'button', /Kontextmenü/);
+        const menuButton = byText(card, 'button', MENU_BUTTON_RE);
         if (!menuButton) return null;
 
         const root = document.documentElement;
@@ -77,7 +83,7 @@
             }
             if (!ours) return null;
 
-            const item = byText(ours, '[role="menuitem"]', /Verbindung teilen/);
+            const item = byText(ours, '[role="menuitem"]', SHARE_ITEM_RE);
             if (!item) return null;
             item.click();
 
@@ -86,7 +92,7 @@
             const link = await waitFor(() => modal.querySelector('a[href*="vbid="]'));
             const url = link ? link.href : null;
 
-            const close = byText(modal, 'button', /Dialog schließen/);
+            const close = byText(modal, 'button', CLOSE_BUTTON_RE);
             if (close) close.click();
             await waitFor(() => !document.querySelector(DIALOG_SELECTOR), 2000);
             return url;
